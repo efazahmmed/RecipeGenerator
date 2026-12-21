@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RecipeGenerator • Pantry search</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#faf8ef;color:#163e31;font:16px/1.5 system-ui}
+main{width:min(1100px,92%);margin:24px auto}
+header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{margin-bottom:24px;letter-spacing:-.7px;font-size:20px}
+.hero{background:#143f32;color:#fffbea;padding:clamp(20px,4vw,50px);border-radius:26px;position:relative;overflow:hidden}
+h1,h2,h3{font-family:Georgia,serif;font-weight:normal;margin:0;line-height:1.12}
+h1{font-size:clamp(38px,5vw,66px);margin:10px 0 24px;letter-spacing:-2px}
+h2{font-size:33px;margin:25px 0 18px}h3{font-size:26px}
+small{font-size:12px;letter-spacing:1.4px;font-weight:bold;text-transform:uppercase}
+.hero small{color:#d4eb93}
+svg{position:absolute;width:230px;right:-12px;top:-45px;transform:rotate(15deg)}
+form{position:relative;display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+label{display:grid;gap:6px;font-size:14px}label:first-child{flex:2 1 275px}
+button,input,select{font:inherit;border:none;border-radius:12px;padding:13px;color:#143f32;background:white;min-width:0}
+button,select,summary{cursor:pointer}
+button{font-weight:bold;background:#d4eb93}button:hover{background:#bee47b}
+header button,.quick button{font-size:14px;padding:7px 13px;border-radius:30px}
+.quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:18px}
+.quick button{color:#fffbea;background:transparent;border:1px solid #789688}
+.quick button:hover{background:#34634d}
+#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:16px;align-items:start}
+article{background:white;border:1px solid #deded0;padding:23px;border-radius:20px;overflow-wrap:anywhere}
+article small{color:#85502f}article h3{margin:12px 0}
+p{margin:10px 0}summary{font-weight:650;padding-top:12px;border-top:1px solid #deded0;margin-top:14px}
+.note{font-size:14px;color:#55685e}.status{color:#995129;font-weight:bold}
+@media(max-width:900px){svg{display:none}form label{flex:1}form button{width:100%}}
+</style></head>
+<body><main><header><strong>◒ RecipeGenerator</strong><button id="reset">Reset pantry</button></header>
+<section class="hero">
+<svg aria-hidden="true" viewBox="0 0 240 230"><circle cx="125" cy="100" r="101" fill="#f8dfab"/><circle cx="125" cy="100" r="84" fill="#fff7db"/><g fill="#ee6741"><circle cx="95" cy="122" r="34"/><circle cx="154" cy="83" r="29"/></g><path fill="#628c46" d="M95 100Q40 104 56 52Q96 54 95 100M98 98Q94 38 136 40Q138 84 98 98M133 132Q164 105 191 126Q166 169 133 132"/></svg>
+<small>Pantry search</small><h1>What’s in your kitchen?</h1>
+<form id="search">
+<label>Ingredients, separated by commas<input name="ingredients" placeholder="e.g. eggs, onion, tomato" maxlength="500"></label>
+<label>Diet<select name="diet"><option value="">Any diet</option><option value="vegetarian">Vegetarian</option><option value="vegan">Vegan</option><option value="gluten-free">Gluten-free</option></select></label>
+<label>Missing ingredients<select name="maxMissing"><option value="2">Up to two</option><option value="1">Up to one</option><option value="0">None</option></select></label>
+<button>Find recipes</button></form>
+<div class="quick"><button>+ Egg</button><button>+ Onion</button><button>+ Tomato</button><button>+ Oil</button><button>+ Rice</button><button>+ Lentils</button></div>
+</section>
+<h2 id="count" aria-live="polite">Loading recipes…</h2><div id="grid"></div>
+<p class="note">Salt and water are assumed. Nutrition estimates are per serving. Check ingredient labels for allergens. Pantry and filters are saved in this browser.</p>
+</main>
+<script>
+const form=document.querySelector('form'), grid=document.querySelector('#grid'), count=document.querySelector('#count');
+const pantry=form.elements.ingredients;
+const key='recipe-generator-v1';
+try {
+  for(const [k,v] of new URLSearchParams(localStorage.getItem(key)||'')) {
+    if(['ingredients','diet','maxMissing'].includes(k)) form.elements[k].value=v;
+  }
+} catch {}
+function add(parent,tag,text,style=''){
+  const el=document.createElement(tag);
+  el.textContent=text;
+  el.className=style;
+  parent.append(el);
+  return el;
+}
+let latest=0;
+async function render(){
+  const id=++latest, query=new URLSearchParams(new FormData(form));
+  try {localStorage.setItem(key,query.toString())} catch {}
+  const searching=pantry.value.split(',').some(x=>!['','water','salt'].includes(x.trim().toLowerCase()));
+  try {
+    const response=await fetch('/api/v1/recipes?'+query);
+    if(!response.ok) throw Error();
+    const rows=await response.json();
+    if(id!==latest)return;
+    grid.replaceChildren();
+    count.textContent=rows.length ? (searching?'Pantry matches':'All recipes')+' · '+rows.length : 'No matches. Try adding ingredients or relaxing a filter.';
+    for(const r of rows){
+      const card=add(grid,'article','');
+      add(card,'small',(r.cuisine||'Recipe')+' · '+r.minutes+' min');
+      add(card,'h3',r.name);
+      if(searching)add(card,'p',r.missing.length?r.percent+'% match · Need '+r.missing.join(', '):'Ready to cook','status');
+      add(card,'p',r.ingredients);
+      add(card,'p',r.kcal?'≈ '+r.kcal+' kcal · '+r.protein+' g protein':'Nutrition unavailable','note');
+      if(r.tags)add(card,'p',r.tags.split(',').join(' · '),'note');
+      const details=add(card,'details','');
+      add(details,'summary','Cooking instructions');
+      add(details,'p',r.steps);
+    }
+  } catch {
+    if(id===latest){grid.replaceChildren();count.textContent='Could not load recipes. Check the server and search again.'}
+  }
+}
+form.onsubmit=e=>{e.preventDefault();render()};
+form.onchange=e=>{if(e.target!==pantry)render()};
+document.querySelector('#reset').onclick=()=>{form.reset();render()};
+for(const btn of document.querySelectorAll('.quick button'))btn.onclick=()=>{
+  const items=pantry.value.toLowerCase().split(',').map(x=>x.trim()).filter(Boolean);
+  pantry.value=[...new Set([...items,btn.textContent.slice(2).toLowerCase()])].join(', ');
+  render();
+};
+render();
+</script></body></html>
