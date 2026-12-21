@@ -31,7 +31,9 @@ jobs:
         run: |
           docker build -t recipegenerator:test .
           docker run -d --name recipes -p 127.0.0.1:8181:8080 recipegenerator:test
-          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS 'http://127.0.0.1:8181/api/v1/recipes?ingredients=banana,yogurt&maxMissing=0' | grep 'Banana lassi'
+          trap 'docker logs recipes' ERR
+          curl --retry 10 --retry-all-errors --retry-delay 1 --max-time 5 -fsS 'http://127.0.0.1:8181/api/v1/recipes?ingredients=banana,yogurt&maxMissing=0' -o /tmp/result.json
+          grep 'Banana lassi' /tmp/result.json
           docker stop recipes
       - name: Browser checks and screenshots
         run: |
