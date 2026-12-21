@@ -30,8 +30,14 @@ article small{color:#85502f}article h3{margin:12px 0}
 p{margin:10px 0}summary{font-weight:650;padding-top:12px;border-top:1px solid #deded0;margin-top:14px}
 .note{font-size:14px;color:#55685e}.status{color:#995129;font-weight:bold}
 @media(max-width:900px){svg{display:none}form label{flex:1}form button{width:100%}}
+header div{display:flex;gap:6px}
+header button{white-space:nowrap}
+:lang(bn) h1,:lang(bn) h3{line-height:1.4;letter-spacing:0}
+:focus-visible{outline:3px solid #ea853e;outline-offset:3px}
+@media(max-width:560px){header{flex-wrap:wrap}form label{flex:1 1 100%}}
+@media(max-width:1100px){svg{display:none}}
 </style></head>
-<body><main><header><strong>◒ RecipeGenerator</strong><button id="reset">Reset pantry</button></header>
+<body><main><header><strong>◒ RecipeGenerator</strong><div><button id="lang">বাংলা</button> <button id="reset">Reset pantry</button></div></header>
 <section class="hero">
 <svg aria-hidden="true" viewBox="0 0 240 230"><circle cx="125" cy="100" r="101" fill="#f8dfab"/><circle cx="125" cy="100" r="84" fill="#fff7db"/><g fill="#ee6741"><circle cx="95" cy="122" r="34"/><circle cx="154" cy="83" r="29"/></g><path fill="#628c46" d="M95 100Q40 104 56 52Q96 54 95 100M98 98Q94 38 136 40Q138 84 98 98M133 132Q164 105 191 126Q166 169 133 132"/></svg>
 <small>Pantry search</small><h1>What’s in your kitchen?</h1>
@@ -48,6 +54,59 @@ p{margin:10px 0}summary{font-weight:650;padding-top:12px;border-top:1px solid #d
 <script>
 const form=document.querySelector('form'), grid=document.querySelector('#grid'), count=document.querySelector('#count');
 const pantry=form.elements.ingredients;
+const offline=false;
+const translations={
+ 'egg':'ডিম','onion':'পেঁয়াজ','tomato':'টমেটো','oil':'তেল','rice':'চাল','lentils':'ডাল',
+ 'potato':'আলু','mustard oil':'সরিষার তেল','chili':'মরিচ','turmeric':'হলুদ','chickpeas':'ছোলা',
+ 'lemon':'লেবু','banana':'কলা','yogurt':'দই','oats':'ওটস','peanut butter':'চিনাবাদামের মাখন',
+ 'garlic':'রসুন','spaghetti':'স্প্যাগেটি','cucumber':'শসা','cumin':'জিরা','tuna':'টুনা',
+ 'salt':'লবণ','water':'পানি','vegan':'ভেগান','vegetarian':'নিরামিষ','gluten-free':'গ্লুটেনমুক্ত',
+ 'Aloo bhorta':'আলু ভর্তা','Masoor dal':'মসুর ডাল','Tomato omelette':'টমেটো অমলেট',
+ 'Chana chaat':'ছোলা চাট','Banana lassi':'কলার লাচ্ছি','Peanut banana oats':'বাদাম ও কলার ওটস',
+ 'Garlic rice':'রসুন ভাত','Tomato spaghetti':'টমেটো স্প্যাগেটি','Cucumber raita':'শসার রায়তা','Tuna lemon bowl':'লেবু ও টুনার ভাত',
+ 'Bangladeshi':'বাংলাদেশি','Homestyle':'ঘরোয়া','South Asian':'দক্ষিণ এশীয়','Lunch':'দুপুরের খাবার','Breakfast':'সকালের খাবার','Italian-inspired':'ইতালীয় ধাঁচে'
+};
+const instructions={
+ 'Aloo bhorta':'২০০ গ্রাম আলু প্রায় ২০ মিনিট সেদ্ধ করে পানি ঝরান। সিকি পেঁয়াজ, আধা মরিচ, ১ চা চামচ খাবার উপযোগী সরিষার তেল ও লবণ দিয়ে চটকান।',
+ 'Masoor dal':'৬০ গ্রাম মসুর ডাল ধুয়ে ৩০০ মিলি পানি ও একটু হলুদ দিয়ে ২০ মিনিট নরম করে সেদ্ধ করুন। ১ চা চামচ তেলে আধা পেঁয়াজ ভেজে মেশান। লবণ দিন।',
+ 'Tomato omelette':'১টি টমেটো ও সিকি পেঁয়াজ কুচি করে ১ চা চামচ তেলে ৪ মিনিট ভাজুন। লবণ দিয়ে ২টি ডিম ফেটিয়ে ঢালুন। দুই পিঠ পুরো জমা পর্যন্ত ভাজুন।',
+ 'Chana chaat':'১৫০ গ্রাম ক্যানের ছোলা ধুয়ে পানি ঝরান। ১টি টমেটো ও সিকি পেঁয়াজ কুচি, আধা লেবুর রস ও লবণ মেশান।',
+ 'Banana lassi':'১টি মাঝারি কলা, ১৮০ গ্রাম টক দই ও সামান্য ঠান্ডা পানি মসৃণ করে ব্লেন্ড করুন। ঠান্ডা পরিবেশন করুন।',
+ 'Peanut banana oats':'৪৫ গ্রাম ওটস ২০০ মিলি পানিতে নেড়ে ৫ মিনিট রান্না করুন। ১টি মাঝারি কলা চটকে ১ টেবিল চামচ চিনাবাদামের মাখন দিয়ে মেশান।',
+ 'Garlic rice':'৬৫ গ্রাম চাল ধুয়ে নিন। ১ চা চামচ তেলে রসুনের ২টি কোয়া কেটে ভাজুন। চাল, লবণ ও প্যাকেটের নির্দেশমতো পানি দিয়ে ঢেকে সেদ্ধ করুন। ৫ মিনিট রাখুন।',
+ 'Tomato spaghetti':'৮০ গ্রাম ডিমবিহীন স্প্যাগেটি প্যাকেটের নির্দেশমতো লবণ পানিতে সেদ্ধ করুন। ২টি টমেটো ও ২ কোয়া রসুন কুচি ২ চা চামচ তেলে ১০ মিনিট রান্না করে পানি ঝরানো স্প্যাগেটি মেশান।',
+ 'Cucumber raita':'আধা শসা কুরিয়ে পানি চেপে ফেলুন। ১৮০ গ্রাম টক দই, লবণ ও আধা চা চামচ জিরা গুঁড়া মেশান।',
+ 'Tuna lemon bowl':'৬০ গ্রাম চাল প্যাকেটের নির্দেশমতো রান্না করুন। ১০০ গ্রাম পানিতে সংরক্ষিত ক্যানের টুনা ঝরিয়ে আধা শসা কুচি ও আধা লেবুর রসসহ ভাতের ওপর দিন।'
+};
+const aliases={eggs:'egg',onions:'onion',tomatoes:'tomato',potatoes:'potato',bananas:'banana',dal:'lentils',lentil:'lentils',chana:'chickpeas',chickpea:'chickpeas',chilli:'chili',chilies:'chili','পেঁয়াজ':'onion','পেয়াজ':'onion','মসুর ডাল':'lentils'};
+for(const [en,bn] of Object.entries(translations))aliases[bn.normalize()]=en;
+function words(s){
+  return [...new Set(s.toLowerCase().split(/[,،，]/).map(w=>w.trim().normalize().replace(/\s+/g,' ')).map(w=>Object.hasOwn(aliases,w)?aliases[w]:w).filter(w=>w && w!=='salt' && w!=='water'))];
+}
+function rank(rows,have,diet,max){
+  return rows.filter(r=>!diet||r.tags.split(',').includes(diet)).map(r=>{
+    const need=words(r.ingredients),missing=need.filter(w=>!have.includes(w));
+    return {...r,missing,percent:Math.floor(100*(need.length-missing.length)/need.length)};
+  }).filter(r=>!have.length||(r.percent>0&&r.missing.length<=max))
+    .sort((a,b)=>b.percent-a.percent||a.missing.length-b.missing.length||a.minutes-b.minutes);
+}
+let bn=false;
+const tr=w=>bn && Object.hasOwn(translations,w)?translations[w]:w;
+const list=s=>s.split(',').map(w=>tr(w.trim())).join(', ');
+const pick=(en,bd)=>bn?bd:en;
+const controls=[...document.querySelectorAll('#reset,.hero small,h1,label,option,form button,.quick button,.note')];
+const original=controls.map(e=>e.firstChild.textContent);
+const localized=['মুছে ফেলুন','উপকরণ দিয়ে খুঁজুন','রান্নাঘরে কী আছে?','কমা দিয়ে উপকরণ লিখুন','খাদ্যাভ্যাস','সব খাবার','নিরামিষ','ভেগান','গ্লুটেনমুক্ত','যা নেই','সর্বোচ্চ দুটি','সর্বোচ্চ একটি','কিছুই নয়','রেসিপি খুঁজুন','+ ডিম','+ পেঁয়াজ','+ টমেটো','+ তেল','+ চাল','+ ডাল','লবণ ও পানি আছে ধরে নেওয়া হয়। পুষ্টিমান প্রতি পরিবেশনের আনুমানিক হিসাব। অ্যালার্জির জন্য মোড়ক দেখুন। উপকরণ ও পছন্দ এই ব্রাউজারে রাখা হয়।'];
+function language(on){
+  bn=on;
+  document.documentElement.lang=bn?'bn':'en';
+  controls.forEach((e,i)=>{e.firstChild.textContent=bn?localized[i]:original[i]});
+  document.querySelector('#lang').textContent=bn?'English':'বাংলা';
+  pantry.placeholder=pick('e.g. eggs, onion, tomato','যেমন ডিম, পেঁয়াজ, টমেটো');
+  try{localStorage.setItem('rg-language',bn?'bn':'en')}catch{}
+}
+document.querySelector('#lang').onclick=()=>{language(!bn);render()};
+try{language(localStorage.getItem('rg-language')==='bn')}catch{}
 const key='recipe-generator-v1';
 try {
   for(const [k,v] of new URLSearchParams(localStorage.getItem(key)||'')) {
@@ -61,32 +120,43 @@ function add(parent,tag,text,style=''){
   parent.append(el);
   return el;
 }
-let latest=0;
+let latest=0, catalog;
 async function render(){
   const id=++latest, query=new URLSearchParams(new FormData(form));
   try {localStorage.setItem(key,query.toString())} catch {}
-  const searching=pantry.value.split(',').some(x=>!['','water','salt'].includes(x.trim().toLowerCase()));
+  const have=words(pantry.value),searching=have.length>0;
+  query.set('ingredients',have.join(','));
   try {
-    const response=await fetch('/api/v1/recipes?'+query);
-    if(!response.ok) throw Error();
-    const rows=await response.json();
+    let rows;
+    if(offline){
+      if(!catalog){
+        const res=await fetch('./recipes.json');
+        if(!res.ok)throw Error();
+        catalog=await res.json();
+      }
+      rows=rank(catalog,have,query.get('diet'),Number(query.get('maxMissing')));
+    }else{
+      const response=await fetch('/api/v1/recipes?'+query);
+      if(!response.ok)throw Error();
+      rows=await response.json();
+    }
     if(id!==latest)return;
     grid.replaceChildren();
-    count.textContent=rows.length ? (searching?'Pantry matches':'All recipes')+' · '+rows.length : 'No matches. Try adding ingredients or relaxing a filter.';
+    count.textContent=rows.length ? (searching?pick('Pantry matches','মিলেছে'):pick('All recipes','সব রেসিপি'))+' · '+rows.length : pick('No matches. Try adding ingredients or relaxing a filter.','কিছু মেলেনি। আরও উপকরণ দিন বা ফিল্টার বদলান।');
     for(const r of rows){
       const card=add(grid,'article','');
-      add(card,'small',(r.cuisine||'Recipe')+' · '+r.minutes+' min');
-      add(card,'h3',r.name);
-      if(searching)add(card,'p',r.missing.length?r.percent+'% match · Need '+r.missing.join(', '):'Ready to cook','status');
-      add(card,'p',r.ingredients);
-      add(card,'p',r.kcal?'≈ '+r.kcal+' kcal · '+r.protein+' g protein':'Nutrition unavailable','note');
-      if(r.tags)add(card,'p',r.tags.split(',').join(' · '),'note');
+      add(card,'small',tr(r.cuisine||'Recipe')+' · '+r.minutes+pick(' min',' মিনিট'));
+      add(card,'h3',tr(r.name));
+      if(searching)add(card,'p',r.missing.length?r.percent+pick('% match · Need ','% মিল · লাগবে ')+r.missing.map(tr).join(', '):pick('Ready to cook','রান্নার জন্য প্রস্তুত'),'status');
+      add(card,'p',list(r.ingredients));
+      add(card,'p',r.kcal?'≈ '+r.kcal+pick(' kcal · ',' কিলোক্যালরি · ')+r.protein+pick(' g protein',' গ্রাম প্রোটিন'):pick('Nutrition unavailable','পুষ্টিমান নেই'),'note');
+      if(r.tags)add(card,'p',r.tags.split(',').map(tr).join(' · '),'note');
       const details=add(card,'details','');
-      add(details,'summary','Cooking instructions');
-      add(details,'p',r.steps);
+      add(details,'summary',pick('Cooking instructions','রান্নার নিয়ম'));
+      add(details,'p',bn&&Object.hasOwn(instructions,r.name)?instructions[r.name]:r.steps);
     }
   } catch {
-    if(id===latest){grid.replaceChildren();count.textContent='Could not load recipes. Check the server and search again.'}
+    if(id===latest){grid.replaceChildren();count.textContent=pick('Could not load recipes. Check the server and search again.','রেসিপি লোড হয়নি। আবার চেষ্টা করুন।')}
   }
 }
 form.onsubmit=e=>{e.preventDefault();render()};

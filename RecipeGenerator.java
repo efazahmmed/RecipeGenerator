@@ -16,6 +16,9 @@ public class RecipeGenerator {
         for (String line : Files.readAllLines(Path.of("recipes.tsv")).stream().skip(1).toList()) {
             if (line.isBlank()) continue;
             String[] f = line.split("\t", -1);
+            if (f.length != 8 || f[0].isBlank() || f[1].isBlank() || f[2].isBlank()
+                || Integer.parseInt(f[3]) < 1 || Integer.parseInt(f[6]) < 1 || Integer.parseInt(f[7]) < 1)
+                throw new IllegalArgumentException("Invalid starter recipe: " + f[0]);
             rows.add(new Recipe(f[0], f[1], f[2], Integer.parseInt(f[3]), f[4], f[5],
                                 Integer.parseInt(f[6]), Integer.parseInt(f[7])));
         }
@@ -100,7 +103,7 @@ public class RecipeGenerator {
 
     static HttpServer start(int port, List<Recipe> rows) throws Exception {
         String page = Files.readString(Path.of("index.html"));
-        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+        HttpServer server = HttpServer.create(new InetSocketAddress(System.getenv().getOrDefault("RECIPE_BIND","127.0.0.1"), port), 0);
         server.createContext("/", x -> {
             String path = x.getRequestURI().getPath();
             String type = "application/json";
@@ -134,14 +137,22 @@ public class RecipeGenerator {
     }
     public static void main(String[] args) throws Exception {
         var rows = catalog();
-        if (args.length > 0 && args[0].equals("--cli")) {
+        if (args.length > 0 && args[0].equals("--export")) {
+            if (System.getenv("RECIPE_DB_URL") != null)
+                throw new IllegalStateException("Unset RECIPE_DB_URL before exporting starter recipes");
+            Path site = Files.createDirectories(Path.of("site"));
+            Files.writeString(site.resolve("index.html"), Files.readString(Path.of("index.html"))
+                .replace("const offline=false;", "const offline=true;"));
+            Files.writeString(site.resolve("recipes.json"), search(rows,"","",2).stream()
+                .map(RecipeGenerator::json).collect(Collectors.joining(",","[","]")));
+        } else if (args.length > 0 && args[0].equals("--cli")) {
             System.out.print("Ingredients (comma separated): ");
             var results = search(rows,new Scanner(System.in).nextLine(),"",2);
             if (results.isEmpty()) System.out.println("No matches. Try another ingredient.");
             for (var m : results) System.out.println(m.recipe.name + " | Missing: " + m.missing + "\n" + m.recipe.steps);
         } else {
             var server = start(args.length == 0 ? 8080 : Integer.parseInt(args[0]), rows);
-            System.out.println("RecipeGenerator 1.0.0 at http://127.0.0.1:" + server.getAddress().getPort());
+            System.out.println("RecipeGenerator 1.1.0 at http://127.0.0.1:" + server.getAddress().getPort());
         }
     }
 }
