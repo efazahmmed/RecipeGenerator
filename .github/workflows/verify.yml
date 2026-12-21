@@ -1,0 +1,77 @@
+name: Verify and publish demo
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test API and static catalogue
+        run: |
+          javac -encoding UTF-8 -d build RecipeGenerator.java RecipeTest.java
+          java -cp build RecipeTest
+          java -cp build RecipeGenerator --export
+          node test-search.cjs
+      - name: Build and smoke test container
+        run: |
+          docker build -t recipegenerator:test .
+          docker run -d --name recipes -p 127.0.0.1:8181:8080 recipegenerator:test
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS 'http://127.0.0.1:8181/api/v1/recipes?ingredients=banana,yogurt&maxMissing=0' | grep 'Banana lassi'
+          docker stop recipes
+      - name: Browser checks and screenshots
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-core
+          npm install --prefix "$RUNNER_TEMP" --no-save playwright@1.55.1
+          python3 -m http.server 8080 --bind 127.0.0.1 --directory site &
+          NODE_PATH="$RUNNER_TEMP/node_modules" node <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({channel:'chrome'});
+            try {
+              const page = await browser.newPage({viewport:{width:1280,height:900}});
+              await page.goto('http://127.0.0.1:8080');
+              await page.locator('article').first().waitFor();
+              await page.screenshot({path:'site/english.png'});
+              await page.click('#lang');
+              await page.fill('[name=ingredients]', 'ডিম, পেঁয়াজ, টমেটো, তেল');
+              await page.selectOption('[name=maxMissing]', '0');
+              await page.click('form button');
+              await page.getByText('রান্নার জন্য প্রস্তুত',{exact:true}).first().waitFor();
+              await page.locator('summary').first().click();
+              await page.screenshot({path:'site/bangla.png'});
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: site
+  publish:
+    needs: verify
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
